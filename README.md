@@ -2,7 +2,7 @@
 
 ## 📜 Copyright & Legal Notice
 
-**© 2025 artemlolnnn. All Rights Reserved.**
+**© 2026 artemlolnnn. All Rights Reserved.**
 
 This repository contains proprietary and confidential code. 
 

@@ -2,7 +2,7 @@
 
 ## 🔒 Protected Content Notice
 
-**© 2025 artemlolnnn. All Rights Reserved.**
+**© 2026 artemlolnnn. All Rights Reserved.**
 
 This repository contains proprietary code and confidential information. By accessing this repository, you agree to the following security terms and conditions.
 
@@ -155,4 +155,4 @@ For security concerns or permissions:
 
 By accessing, viewing, or using this repository in any way, you acknowledge that you have read, understood, and agree to be bound by this security policy.
 
-**© 2025 artemlolnnn. All Rights Reserved.**
+**© 2026 artemlolnnn. All Rights Reserved.**
