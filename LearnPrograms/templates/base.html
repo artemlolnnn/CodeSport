@@ -162,6 +162,12 @@
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'problems' %}">Задания</a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'vacancy_list' %}">Вакансии</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'my_vacancies' %}">Мои Вакансии</a>
+                    </li>
                     {% if user.username == 'CodeSupportOfficial' %}
                         <li class="nav-item">
                             <a class="nav-link" href="{% url 'admin_panel' %}">
@@ -169,7 +175,9 @@
                             </a>
                         </li>
                     {% endif %}
-                </ul>
+                    <!--<li><a class="dropdown-item" href="{% url 'my_organizations' %}">
+                        <i class="fas fa-users me-2"></i>Мои классы
+                    </a></li>                </ul>-->
                 
                 <ul class="navbar-nav">
                     {% if user.is_authenticated %}
@@ -229,8 +237,9 @@
                     <ul class="list-unstyled">
                         <li><a href="{% url 'home' %}">Home</a></li>
                         <li><a href="{% url 'problems' %}">Problems</a></li>
-                        <li><a href="{% url 'contests' %}">Contests</a></li>
-                        <li><a href="{% url 'leaderboard' %}">Leaderboard</a></li>
+                        <li><a class="dropdown-item" href="{% url 'my_organizations' %}">
+                            <i class="fas fa-users me-2"></i>My Classes
+                        </a></li>
                     </ul>
                 </div>
                 <div class="col-md-2 mb-4">

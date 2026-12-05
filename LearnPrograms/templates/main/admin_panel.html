@@ -536,6 +536,48 @@
                 </table>
             </div>
         </div>
+
+        <h4 class="mt-4">Pending verifications ({{ pending_verifications|length }})</h4>
+        {% if pending_verifications %}
+        <table class="table table-sm">
+            <thead>
+                <tr><th>User</th><th>Email</th><th>Requested</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+            {% for p in pending_verifications %}
+                <tr>
+                    <td>{{ p.user.username }}</td>
+                    <td>{{ p.user.email }}</td>
+                    <td>{{ p.verification_requested_at|date:"Y-m-d H:i" }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-success approve-btn" data-id="{{ p.id }}">Approve</button>
+                        <button class="btn btn-sm btn-danger deny-btn" data-id="{{ p.id }}">Deny</button>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted">No pending requests.</p>
+        {% endif %}
+
+        <script>
+        async function processVerification(id, action) {
+            const r = await fetch(`/admin-panel/verify/${id}/`, {
+                method: 'POST',
+                headers: {'X-CSRFToken': '{{ csrf_token }}',
+                          'Content-Type': 'application/x-www-form-urlencoded'},
+                body: `action=${action}`,
+            });
+            const data = await r.json();
+            if (data.success) location.reload();
+            else alert(data.message || 'Failed');
+        }
+        document.querySelectorAll('.approve-btn').forEach(b =>
+            b.onclick = () => processVerification(b.dataset.id, 'approve'));
+        document.querySelectorAll('.deny-btn').forEach(b =>
+            b.onclick = () => processVerification(b.dataset.id, 'deny'));
+        </script>
     </div>
 
     <!-- Подвал -->

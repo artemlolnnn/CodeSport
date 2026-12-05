@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Confirm verification action{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width: 640px;">
+    <div class="card">
+        <div class="card-header">
+            <h4 class="mb-0">
+                {% if action == 'approve' %}Approve{% else %}Deny{% endif %} verification
+            </h4>
+        </div>
+        <div class="card-body">
+            <p>User: <strong>{{ target_user.username }}</strong> ({{ target_user.email }})</p>
+            <p>Requested: {{ profile.verification_requested_at }}</p>
+            <form method="post">
+                {% csrf_token %}
+                <button type="submit"
+                        class="btn btn-{% if action == 'approve' %}success{% else %}danger{% endif %}">
+                    Confirm {% if action == 'approve' %}approve{% else %}deny{% endif %}
+                </button>
+                <a href="{% url 'admin_panel' %}" class="btn btn-secondary">Cancel</a>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

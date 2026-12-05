@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <nav aria-label="breadcrumb" class="mb-4">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a href="{% url 'vacancy_list' %}" class="text-decoration-none">Вакансии</a></li>
+                    <li class="breadcrumb-item"><a href="{% url 'vacancy_detail' vacancy.id %}" class="text-decoration-none">{{ vacancy.title }}</a></li>
+                    <li class="breadcrumb-item active">Отправка резюме</li>
+                </ol>
+            </nav>
+
+            <div class="card border-0 shadow-lg">
+                <div class="card-header bg-primary text-white p-4" style="background: linear-gradient(135deg, #2c3e50 0%, #3498db 100%);">
+                    <h3 class="mb-0 fw-bold">Отправка резюме</h3>
+                    <p class="mb-0 opacity-75 mt-1">Вакансия: {{ vacancy.title }} ({{ vacancy.company.name }})</p>
+                </div>
+                <div class="card-body p-4 p-md-5">
+                    <form method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">Сопроводительное письмо <span class="text-danger">*</span></label>
+                            <textarea name="resume_text" class="form-control form-control-lg bg-light" rows="6" placeholder="Расскажите, почему вы идеально подходите на эту роль..." required></textarea>
+                            <div class="form-text mt-2"><i class="fas fa-lightbulb text-warning me-1"></i> HR-менеджеры любят краткие, но емкие письма.</div>
+                        </div>
+
+                        <div class="mb-5">
+                            <label class="form-label fw-bold">Прикрепить резюме (PDF/DOCX)</label>
+                            <input type="file" name="resume_file" class="form-control form-control-lg" accept=".pdf,.doc,.docx">
+                        </div>
+
+                        <div class="d-flex gap-3">
+                            <button type="submit" class="btn btn-primary btn-lg flex-grow-1 fw-bold">
+                                <i class="fas fa-paper-plane me-2"></i> Отправить работодателю
+                            </button>
+                            <a href="{% url 'vacancy_detail' vacancy.id %}" class="btn btn-outline-secondary btn-lg">
+                                Отмена
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

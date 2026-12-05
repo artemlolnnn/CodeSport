@@ -31,31 +31,52 @@
                         </div>
                         {% endif %}
 
-                        <div class="mb-3">
-                            <label for="{{ form.title.id_for_label }}" class="form-label">Название задачи</label>
-                            {{ form.title }}
-                        </div>
+                        <form method="post">
+                            {% csrf_token %}
+                            <div class="mb-3">
+                                <label for="{{ form.title.id_for_label }}" class="form-label">Название задачи</label>
+                                {{ form.title }}
+                            </div>
 
-                        <div class="mb-3">
-                            <label for="{{ form.description.id_for_label }}" class="form-label">Описание задачи</label>
-                            {{ form.description }}
-                            <div class="form-text">Опишите условие задачи, формат ввода, формат вывода и ограничения.</div>
-                        </div>
+                            <div class="mb-3">
+                                <label for="{{ form.description.id_for_label }}" class="form-label">Описание задачи</label>
+                                {{ form.description }}
+                                <div class="form-text">Опишите условие задачи, формат ввода, формат вывода и ограничения.</div>
+                            </div>
 
-                        <div class="row">
-                            <div class="col-md-4 mb-3">
-                                <label for="{{ form.difficulty.id_for_label }}" class="form-label">Сложность</label>
-                                {{ form.difficulty }}
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label for="{{ form.difficulty.id_for_label }}" class="form-label">Сложность</label>
+                                    {{ form.difficulty }}
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label for="{{ form.time_limit.id_for_label }}" class="form-label">Ограничение по времени (секунды)</label>
+                                    {{ form.time_limit }}
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label for="{{ form.memory_limit.id_for_label }}" class="form-label">Ограничение по памяти (МБ)</label>
+                                    {{ form.memory_limit }}
+                                </div>
                             </div>
-                            <div class="col-md-4 mb-3">
-                                <label for="{{ form.time_limit.id_for_label }}" class="form-label">Ограничение по времени (секунды)</label>
-                                {{ form.time_limit }}
+                            {{ form.as_p }}
+
+                            {% if my_classes %}
+                            <div class="mb-3">
+                                <label for="organization" class="form-label fw-bold">Кому видна эта задача?</label>
+                                <select name="organization" id="organization" class="form-select">
+                                    <option value="">🌐 Публичная (видят все пользователи сайта)</option>
+                                    {% for org in my_classes %}
+                                        <option value="{{ org.id }}">
+                                            🔒 Только для класса: {{ org.name }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                <div class="form-text">Если вы учитель, вы можете сделать задачу приватной и выдать её только своему классу.</div>
                             </div>
-                            <div class="col-md-4 mb-3">
-                                <label for="{{ form.memory_limit.id_for_label }}" class="form-label">Ограничение по памяти (МБ)</label>
-                                {{ form.memory_limit }}
-                            </div>
-                        </div>
+                            {% endif %}
+
+                            <button type="submit" class="btn btn-primary">Создать задачу и перейти к тестам</button>
+                        </form>
 
                         <div class="d-grid gap-2 d-md-flex justify-content-md-end">
                             <a href="{% url 'problems' %}" class="btn btn-secondary me-md-2">Отмена</a>

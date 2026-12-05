@@ -1,0 +1,13 @@
+
+#РАЗОГРЕВ
+docker pull python:3.12-slim
+docker pull node:20-slim
+docker pull gcc:13
+docker pull eclipse-temurin:21-jdk
+
+granian LearnPrograms.wsgi:application --interface wsgi --host 0.0.0.0 --port 8000 --ssl-certificate dev-cert.pem --ssl-keyfile dev-key.pem
+
+# Дальше можем перейти по https://127.0.0.1 ИЛИ по своему провайдеру 192.100.??.??? (ipconfig IPv4)
+
+#Если не хотим хостить через granian то просто
+python manage.py runserver

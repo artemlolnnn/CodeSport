@@ -190,9 +190,6 @@
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item"><a class="nav-link" href="{% url 'home' %}">Главная</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'problems' %}">Задачи</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'contests' %}">Соревнования</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'leaderboard' %}">Таблица лидеров</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'about' %}">О нас</a></li>
                 </ul>
 
                 <ul class="navbar-nav">
@@ -237,31 +234,70 @@
 
                 <!-- Заголовок вердикта -->
                 <div class="card result-card border-0">
-                    {% if submission.verdict == 'accepted' %}
-                        <div class="verdict-accepted d-flex align-items-center">
-                            <i class="fas fa-check-circle verdict-icon"></i>
-                            <div>
-                                <h3 class="mb-0 fw-bold">Принято</h3>
-                                <p class="mb-0">Все тестовые примеры пройдены успешно!</p>
+                        {% if submission.verdict == 'accepted' %}
+                            <div class="verdict-accepted d-flex align-items-center">
+                                <i class="fas fa-check-circle verdict-icon"></i>
+                                <div>
+                                    <h3 class="mb-0 fw-bold">Принято</h3>
+                                    <p class="mb-0">Все тестовые примеры пройдены успешно!</p>
+                                </div>
                             </div>
-                        </div>
-                    {% elif submission.verdict == 'wrong_answer' %}
-                        <div class="verdict-wrong d-flex align-items-center">
-                            <i class="fas fa-times-circle verdict-icon"></i>
-                            <div>
-                                <h3 class="mb-0 fw-bold">Неверный ответ</h3>
-                                <p class="mb-0">Некоторые тестовые примеры не пройдены.</p>
+
+                        {% elif submission.verdict == 'wrong_answer' %}
+                            <div class="verdict-wrong d-flex align-items-center">
+                                <i class="fas fa-times-circle verdict-icon"></i>
+                                <div>
+                                    <h3 class="mb-0 fw-bold">Неверный ответ</h3>
+                                    <p class="mb-0">Некоторые тестовые примеры не пройдены.</p>
+                                </div>
                             </div>
-                        </div>
-                    {% else %}
-                        <div class="verdict-pending d-flex align-items-center">
-                            <i class="fas fa-hourglass-half verdict-icon"></i>
-                            <div>
-                                <h3 class="mb-0 fw-bold">{{ submission.verdict|title }}</h3>
-                                <p class="mb-0">Статус посылки.</p>
+
+                        {% elif submission.verdict == 'time_limit_exceeded' %}
+                            <div class="verdict-wrong d-flex align-items-center">
+                                <i class="fas fa-clock verdict-icon"></i>
+                                <div>
+                                    <h3 class="mb-0 fw-bold">Превышено время выполнения</h3>
+                                    <p class="mb-0">Программа работала дольше допустимого лимита.</p>
+                                </div>
                             </div>
-                        </div>
-                    {% endif %}
+
+                        {% elif submission.verdict == 'memory_limit_exceeded' %}
+                            <div class="verdict-wrong d-flex align-items-center">
+                                <i class="fas fa-memory verdict-icon"></i>
+                                <div>
+                                    <h3 class="mb-0 fw-bold">Превышен лимит памяти</h3>
+                                    <p class="mb-0">Программа использовала больше памяти, чем разрешено.</p>
+                                </div>
+                            </div>
+
+                        {% elif submission.verdict == 'runtime_error' %}
+                            <div class="verdict-wrong d-flex align-items-center">
+                                <i class="fas fa-bug verdict-icon"></i>
+                                <div>
+                                    <h3 class="mb-0 fw-bold">Ошибка выполнения</h3>
+                                    <p class="mb-0">Программа завершилась с ошибкой во время работы.</p>
+                                </div>
+                            </div>
+
+                        {% elif submission.verdict == 'compile_error' %}
+                            <div class="verdict-wrong d-flex align-items-center">
+                                <i class="fas fa-code verdict-icon"></i>
+                                <div>
+                                    <h3 class="mb-0 fw-bold">Ошибка компиляции</h3>
+                                    <p class="mb-0">Код не удалось скомпилировать.</p>
+                                </div>
+                            </div>
+
+                        {% else %}
+                            <div class="verdict-pending d-flex align-items-center">
+                                <i class="fas fa-hourglass-half verdict-icon"></i>
+                                <div>
+                                    <h3 class="mb-0 fw-bold">{{ submission.get_verdict_display }}</h3>
+                                    <p class="mb-0">Статус посылки.</p>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
 
                     <div class="p-4 bg-white">
                         <!-- Строка статистики -->

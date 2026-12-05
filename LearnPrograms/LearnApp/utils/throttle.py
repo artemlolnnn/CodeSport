@@ -1,21 +1,40 @@
 import time
 import secrets
 from datetime import datetime
+from django.conf import settings
 from django.core.cache import cache
+from django.utils import timezone
 
 
 '''  Защита от взлоумышленников ) проверям все по ip  '''
 
 
 def get_client_ip(request):
-    xff = request.META.get('HTTP_X_FORWARDED_FOR')
-    if xff:
-        return xff.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR', '0.0.0.0')
+    """IP клиента.
+
+    X-Forwarded-For — это заголовок, который клиент может подставить
+    произвольно, поэтому доверяем ему только когда запрос пришёл от
+    известного прокси из settings.TRUSTED_PROXY_IPS.
+    """
+    remote = request.META.get('REMOTE_ADDR') or '0.0.0.0'
+    trusted = getattr(settings, 'TRUSTED_PROXY_IPS', ()) or ()
+
+    if remote not in trusted:
+        return remote
+
+    forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
+    if not forwarded:
+        return remote
+
+    # Идём справа налево: последний адрес добавлен нашим прокси, а
+    # первый (самый левый) может быть подделан клиентом.
+    for hop in reversed([part.strip() for part in forwarded.split(',') if part.strip()]):
+        if hop not in trusted:
+            return hop
+    return remote
 
 
 def throttle(key, limit, window):
-    """Fixed-window rate limit. Returns (allowed, retry_after_seconds)."""
     cache_key = f'thr:{key}'
     now = time.time()
     data = cache.get(cache_key)
@@ -37,15 +56,25 @@ CODE_TTL = 600
 MAX_CODE_ATTEMPTS = 5
 
 
-def code_is_fresh(session, time_key):
-    ts = session.get(time_key)
-    if not ts:
-        return False
+def _to_epoch(ts):
+    if ts is None:
+        return None
+    if isinstance(ts, (int, float)):
+        return float(ts)
     try:
         t = datetime.fromisoformat(ts)
     except (TypeError, ValueError):
+        return None
+    if timezone.is_naive(t):
+        t = timezone.make_aware(t, timezone.get_current_timezone())
+    return t.timestamp()
+
+
+def code_is_fresh(session, time_key):
+    ts = _to_epoch(session.get(time_key))
+    if ts is None:
         return False
-    return (datetime.now() - t).total_seconds() <= CODE_TTL
+    return (time.time() - ts) <= CODE_TTL
 
 
 def bump_attempt(session, key):

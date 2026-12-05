@@ -13,16 +13,17 @@
         :root {
             --primary: #3498db;
             --secondary: #2c3e50;
-            --accent: #e74c3c;
-            --light: #ecf0f1;
-            --dark: #2c3e50;
+            --bg-color: #f4f6f8;
+            --card-bg: #ffffff;
+            --text-muted: #6c757d;
             --success: #2ecc71;
             --warning: #f39c12;
+            --danger: #e74c3c;
         }
 
         body {
             font-family: 'Roboto', sans-serif;
-            background-color: #f8f9fa;
+            background-color: var(--bg-color);
             color: #333;
             padding-bottom: 3rem;
         }
@@ -31,243 +32,136 @@
             font-family: 'Roboto Mono', monospace;
         }
 
+        /* Навигация */
         .navbar {
             background-color: var(--secondary);
             box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
         }
-
         .navbar-brand {
             font-weight: 700;
             color: var(--primary) !important;
             font-size: 1.5rem;
         }
+        .nav-link { color: white !important; font-weight: 500; transition: color 0.3s; }
+        .nav-link:hover { color: var(--primary) !important; }
 
-        .nav-link {
-            color: white !important;
-            font-weight: 500;
-            transition: color 0.3s;
-        }
-
-        .nav-link:hover {
-            color: var(--primary) !important;
-        }
-
-        .btn-primary {
-            background-color: var(--primary);
-            border-color: var(--primary);
-        }
-
-        .btn-primary:hover {
-            background-color: #2980b9;
-            border-color: #2980b9;
-        }
-
+        /* Шапка профиля */
         .profile-header {
-            background: linear-gradient(135deg, var(--secondary) 0%, #1a2530 100%);
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
             color: white;
             padding: 3rem 0;
             margin-bottom: 2rem;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .profile-header::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="white" stroke-opacity="0.1" stroke-width="2"/></svg>');
-            background-size: 100px 100px;
+            border-radius: 0 0 20px 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
         }
 
         .profile-avatar {
-            width: 120px;
-            height: 120px;
+            width: 130px;
+            height: 130px;
             border-radius: 50%;
             background: linear-gradient(135deg, var(--primary) 0%, #2980b9 100%);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 3rem;
+            font-size: 3.5rem;
             font-weight: 700;
             color: white;
-            border: 4px solid white;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            border: 4px solid #1e293b;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
             position: relative;
-            z-index: 1;
+            margin: 0 auto;
         }
 
-        .profile-info {
-            position: relative;
-            z-index: 1;
+        .status-dot {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            width: 20px;
+            height: 20px;
+            background-color: var(--success);
+            border: 3px solid #1e293b;
+            border-radius: 50%;
         }
 
-        .profile-name {
-            font-size: 2rem;
-            font-weight: 700;
-            margin-bottom: 0.5rem;
-        }
+        .profile-name { font-size: 2.2rem; font-weight: 700; margin-bottom: 0.2rem; }
+        .profile-username { color: rgba(255,255,255,0.7); font-size: 1.1rem; margin-bottom: 1rem; }
+        .profile-meta { display: flex; gap: 1.5rem; color: rgba(255,255,255,0.8); font-size: 0.9rem; }
 
-        .profile-username {
-            color: rgba(255,255,255,0.8);
-            font-size: 1.1rem;
-        }
-
+        /* Карточки статистики */
         .stat-card {
-            background: white;
+            background: var(--card-bg);
             border-radius: 12px;
             padding: 1.5rem;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
-            transition: transform 0.3s, box-shadow 0.3s;
-            text-align: center;
-            height: 100%;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            transition: transform 0.2s, box-shadow 0.2s;
+            border: 1px solid rgba(0,0,0,0.05);
         }
-
         .stat-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
         }
-
-        .stat-number {
-            font-size: 2.5rem;
-            font-weight: 700;
-            color: var(--primary);
-            margin-bottom: 0.5rem;
+        .stat-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
         }
+        .stat-number { font-size: 2rem; font-weight: 700; line-height: 1; margin-bottom: 0.2rem; }
+        .stat-label { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; }
 
-        .stat-label {
-            font-size: 0.9rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #6c757d;
-            font-weight: 500;
-        }
-
-        .recent-submissions {
-            background: white;
+        /* Карточки контента */
+        .content-card {
+            background: var(--card-bg);
             border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            border: 1px solid rgba(0,0,0,0.05);
+            margin-bottom: 1.5rem;
             overflow: hidden;
         }
-
-        .recent-submissions-header {
-            background: var(--secondary);
-            color: white;
-            padding: 1rem 1.5rem;
-            font-weight: 600;
-        }
-
-        .submission-item {
+        .content-card-header {
             padding: 1rem 1.5rem;
             border-bottom: 1px solid #e9ecef;
-            transition: background-color 0.2s;
+            font-weight: 600;
             display: flex;
             align-items: center;
             justify-content: space-between;
         }
 
-        .submission-item:hover {
-            background-color: #f8f9fa;
-        }
+        /* Таблица посылок */
+        .submission-table th { font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); font-weight: 600; border-bottom: 2px solid #e9ecef; }
+        .submission-table td { vertical-align: middle; font-size: 0.9rem; }
+        .problem-link { color: var(--secondary); font-weight: 600; text-decoration: none; transition: color 0.2s; }
+        .problem-link:hover { color: var(--primary); }
 
-        .submission-item:last-child {
-            border-bottom: none;
-        }
+        .verdict-badge { padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+        .verdict-accepted { background-color: #d1fae5; color: #065f46; }
+        .verdict-wrong_answer { background-color: #fee2e2; color: #991b1b; }
+        .verdict-time_limit_exceeded { background-color: #fef3c7; color: #92400e; }
+        .verdict-runtime_error { background-color: #e5e7eb; color: #374151; }
+        .verdict-compilation_error { background-color: #fce7f3; color: #9d174d; }
 
-        .verdict-badge {
-            padding: 0.3rem 0.8rem;
-            border-radius: 20px;
-            font-size: 0.8rem;
-            font-weight: 600;
-            text-transform: uppercase;
-        }
+        /* Календарь активности (Heatmap) */
+        .heatmap-container { display: flex; flex-wrap: wrap; gap: 3px; }
+        .heatmap-cell { width: 12px; height: 12px; border-radius: 2px; background-color: #ebedf0; }
+        .heatmap-cell.level-1 { background-color: #c6e48b; }
+        .heatmap-cell.level-2 { background-color: #7bc96f; }
+        .heatmap-cell.level-3 { background-color: #239a3b; }
+        .heatmap-cell.level-4 { background-color: #196127; }
 
-        .verdict-accepted {
-            background-color: #d4edda;
-            color: #155724;
-        }
-
-        .verdict-wrong_answer {
-            background-color: #f8d7da;
-            color: #721c24;
-        }
-
-        .verdict-time_limit_exceeded {
-            background-color: #fff3cd;
-            color: #856404;
-        }
-
-        .verdict-runtime_error {
-            background-color: #e2e3e5;
-            color: #383d41;
-        }
-
-        .verdict-compilation_error {
-            background-color: #f8d7da;
-            color: #721c24;
-        }
-
+        /* Достижения */
         .achievement-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.5rem 1rem;
-            background: #f8f9fa;
-            border-radius: 20px;
-            margin: 0.25rem;
-            font-size: 0.9rem;
+            display: inline-flex; align-items: center; gap: 0.5rem;
+            padding: 0.5rem 1rem; background: #f8f9fa; border-radius: 8px;
+            margin: 0 0.5rem 0.5rem 0; font-size: 0.9rem; border: 1px solid #e9ecef;
         }
+        .achievement-icon { font-size: 1.2rem; }
 
-        .achievement-icon {
-            font-size: 1.2rem;
-        }
-
-        .footer {
-            background-color: var(--secondary);
-            color: white;
-            padding: 1.5rem 0;
-            margin-top: 3rem;
-        }
-
-        .footer a {
-            color: var(--light);
-            text-decoration: none;
-        }
-
-        .activity-timeline {
-            position: relative;
-            padding-left: 2rem;
-        }
-
-        .activity-timeline::before {
-            content: '';
-            position: absolute;
-            left: 0.5rem;
-            top: 0;
-            bottom: 0;
-            width: 2px;
-            background: #dee2e6;
-        }
-
-        .timeline-item {
-            position: relative;
-            margin-bottom: 1.5rem;
-        }
-
-        .timeline-item::before {
-            content: '';
-            position: absolute;
-            left: -2rem;
-            top: 0.5rem;
-            width: 1rem;
-            height: 1rem;
-            border-radius: 50%;
-            background: var(--primary);
-            border: 3px solid white;
-            box-shadow: 0 0 0 2px var(--primary);
-        }
+        .footer { background-color: var(--secondary); color: white; padding: 1.5rem 0; margin-top: 3rem; }
+        .footer a { color: var(--light); text-decoration: none; }
     </style>
 </head>
 <body>
@@ -287,9 +181,6 @@
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item"><a class="nav-link" href="{% url 'home' %}">Главная</a></li>
                     <li class="nav-item"><a class="nav-link" href="{% url 'problems' %}">Задачи</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'contests' %}">Соревнования</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'leaderboard' %}">Таблица лидеров</a></li>
-                    <li class="nav-item"><a class="nav-link" href="{% url 'about' %}">О нас</a></li>
                 </ul>
 
                 <ul class="navbar-nav">
@@ -319,22 +210,20 @@
     <div class="profile-header">
         <div class="container">
             <div class="row align-items-center">
-                <div class="col-md-3 text-center mb-3 mb-md-0">
+                <div class="col-md-3 text-center mb-4 mb-md-0">
                     <div class="profile-avatar">
                         {{ profile_user.username|first|upper }}
+                        <div class="status-dot"></div>
                     </div>
                 </div>
-                <div class="col-md-9 profile-info">
+                <div class="col-md-9 text-center text-md-start">
                     <h1 class="profile-name">{{ profile_user.get_full_name|default:profile_user.username }}</h1>
-                    <p class="profile-username mb-2">
-                        <i class="fas fa-at me-1"></i>{{ profile_user.username }}
-                    </p>
-                    <p class="mb-2">
-                        <i class="fas fa-calendar me-2"></i>Дата регистрации: {{ profile_user.date_joined|date:"F Y" }}
-                    </p>
-                    <p class="mb-0">
-                        <i class="fas fa-envelope me-2"></i>{{ profile_user.email|default:"Электронная почта не указана" }}
-                    </p>
+                    <p class="profile-username"><i class="fas fa-at me-1"></i>{{ profile_user.username }}</p>
+
+                    <div class="profile-meta justify-content-center justify-content-md-start">
+                        <span><i class="fas fa-calendar-alt me-2"></i>Регистрация: {{ profile_user.date_joined|date:"F Y" }}</span>
+                        <span><i class="fas fa-envelope me-2"></i>{{ profile_user.email|default:"Email скрыт" }}</span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -344,127 +233,243 @@
     <div class="container">
         <!-- Карточки статистики -->
         <div class="row g-4 mb-4">
-            <div class="col-md-3 col-sm-6">
+            <div class="col-xl-3 col-md-6">
                 <div class="stat-card">
+                    <div class="stat-icon bg-primary bg-opacity-10 text-primary">
+                        <i class="fas fa-paper-plane"></i>
+                    </div>
                     <div class="stat-number">{{ total_submissions }}</div>
                     <div class="stat-label">Всего посылок</div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6">
+            <div class="col-xl-3 col-md-6">
                 <div class="stat-card">
+                    <div class="stat-icon bg-success bg-opacity-10 text-success">
+                        <i class="fas fa-check-circle"></i>
+                    </div>
                     <div class="stat-number text-success">{{ accepted_submissions }}</div>
                     <div class="stat-label">Принято</div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6">
+            <div class="col-xl-3 col-md-6">
                 <div class="stat-card">
-                    <div class="stat-number text-primary">{{ problems_solved }}</div>
+                    <div class="stat-icon bg-info bg-opacity-10 text-info">
+                        <i class="fas fa-code"></i>
+                    </div>
+                    <div class="stat-number text-info">{{ problems_solved }}</div>
                     <div class="stat-label">Решено задач</div>
                 </div>
             </div>
-            <div class="col-md-3 col-sm-6">
+            <div class="col-xl-3 col-md-6">
                 <div class="stat-card">
+                    <div class="stat-icon bg-warning bg-opacity-10 text-warning">
+                        <i class="fas fa-chart-pie"></i>
+                    </div>
                     <div class="stat-number text-warning">{{ acceptance_rate }}%</div>
                     <div class="stat-label">Процент принятых</div>
                 </div>
             </div>
         </div>
 
-        <!-- Достижения -->
-        {% if achievements %}
-        <div class="card mb-4">
-            <div class="card-header bg-white">
-                <h5 class="mb-0"><i class="fas fa-trophy me-2 text-warning"></i>Достижения</h5>
-            </div>
-            <div class="card-body">
-                {% for achievement in achievements %}
-                <span class="achievement-badge">
-                    <span class="achievement-icon">{{ achievement.icon }}</span>
-                    {{ achievement.name }}
-                </span>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-
-        <!-- Последние посылки -->
-        <div class="recent-submissions">
-            <div class="recent-submissions-header">
-                <i class="fas fa-history me-2"></i>Последние посылки
-            </div>
-            {% if recent_submissions %}
-                {% for submission in recent_submissions %}
-                <div class="submission-item">
-                    <div>
-                        <a href="{% url 'problem_detail' submission.problem.id %}" class="text-decoration-none">
-                            <strong>{{ submission.problem.title }}</strong>
-                        </a>
-                        <div class="text-muted small">
-                            <i class="far fa-clock me-1"></i>{{ submission.submitted_at|date:"d.m.Y H:i" }}
+        <div class="row g-4">
+            <!-- ЛЕВАЯ КОЛОНКА: Календарь и Посылки -->
+            <div class="col-lg-8">
+                <!-- Календарь активности -->
+                <div class="content-card-header">
+                        <span><i class="far fa-calendar-check me-2 text-success"></i>Активность на сайте</span>
+                        <span class="badge bg-light text-dark border">Последний год</span>
+                    </div>
+                    <div class="card-body p-4">
+                        <!-- Сетка календаря -->
+                        <div class="heatmap-container mb-3">
+                            {% for day in heatmap_data %}
+                                <div class="heatmap-cell level-{{ day.level }}"
+                                     title="{{ day.date|date:'d.m.Y' }}: {{ day.count }} посылок"></div>
+                            {% endfor %}
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-3">
+                            <p class="text-muted small mb-0">
+                                <i class="fas fa-info-circle me-1"></i> Активность за последние 365 дней
+                            </p>
+                            <!-- Легенда (как на GitHub) -->
+                            <div class="d-flex align-items-center gap-1 small text-muted">
+                                <span>Меньше</span>
+                                <div class="heatmap-cell level-0"></div>
+                                <div class="heatmap-cell level-1"></div>
+                                <div class="heatmap-cell level-2"></div>
+                                <div class="heatmap-cell level-3"></div>
+                                <div class="heatmap-cell level-4"></div>
+                                <span>Больше</span>
+                            </div>
                         </div>
                     </div>
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="verdict-badge verdict-{{ submission.verdict }}">
-                            {% if submission.verdict == 'accepted' %}
-                                <i class="fas fa-check me-1"></i>Принято
-                            {% elif submission.verdict == 'wrong_answer' %}
-                                <i class="fas fa-times me-1"></i>Неверный ответ
-                            {% elif submission.verdict == 'time_limit_exceeded' %}
-                                <i class="fas fa-hourglass-half me-1"></i>Превышено время
-                            {% elif submission.verdict == 'runtime_error' %}
-                                <i class="fas fa-bug me-1"></i>Ошибка выполнения
-                            {% elif submission.verdict == 'compilation_error' %}
-                                <i class="fas fa-times-circle me-1"></i>Ошибка компиляции
-                            {% else %}
-                                {{ submission.verdict|title }}
-                            {% endif %}
-                        </span>
-                        <a href="{% url 'submission_result' submission.id %}" class="btn btn-sm btn-outline-primary">
-                            <i class="fas fa-eye"></i>
-                        </a>
+
+                <!-- Последние посылки -->
+                <div class="content-card">
+                    <div class="content-card-header">
+                        <span><i class="fas fa-history me-2 text-primary"></i>Последние посылки</span>
+                        <a href="{% url 'submissions' %}" class="btn btn-sm btn-outline-primary">Все посылки</a>
+                    </div>
+                    <div class="card-body p-0">
+                        {% if recent_submissions %}
+                        <div class="table-responsive">
+                            <table class="table table-hover submission-table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th class="ps-4">Задача</th>
+                                        <th>Язык</th>
+                                        <th>Вердикт</th>
+                                        <th>Время</th>
+                                        <th class="text-end pe-4"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for submission in recent_submissions %}
+                                    <tr>
+                                        <td class="ps-4">
+                                            <a href="{% url 'problem_detail' submission.problem.id %}" class="problem-link mono-font">
+                                                {{ submission.problem.title }}
+                                            </a>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-secondary bg-opacity-10 text-dark text-uppercase">{{ submission.language|default:"PY" }}</span>
+                                        </td>
+                                        <td>
+                                            <span class="verdict-badge verdict-{{ submission.verdict }}">
+                                                {{ submission.get_verdict_display|default:submission.verdict }}
+                                            </span>
+                                        </td>
+                                        <td class="text-muted small">
+                                            <i class="far fa-clock me-1"></i>{{ submission.submitted_at|date:"d.m H:i" }}
+                                        </td>
+                                        <td class="text-end pe-4">
+                                            <a href="{% url 'submission_result' submission.id %}" class="btn btn-sm btn-light border" title="Подробнее">
+                                                <i class="fas fa-chevron-right"></i>
+                                            </a>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="text-center py-5 text-muted">
+                            <i class="fas fa-inbox mb-3" style="font-size: 3rem; opacity: 0.5;"></i>
+                            <h6>Пока нет посылок</h6>
+                            <p class="small mb-0">Самое время решить первую задачу!</p>
+                        </div>
+                        {% endif %}
                     </div>
                 </div>
-                {% endfor %}
-            {% else %}
-                <div class="text-center py-4 text-muted">
-                    <i class="fas fa-inbox mb-2" style="font-size: 2rem;"></i>
-                    <p class="mb-0">Пока нет посылок</p>
-                </div>
-            {% endif %}
-        </div>
+            </div>
 
-        <!-- Созданные задачи -->
-        {% if created_problems %}
-        <div class="card mt-4">
-            <div class="card-header bg-white">
-                <h5 class="mb-0"><i class="fas fa-file-code me-2 text-primary"></i>Созданные задачи</h5>
-            </div>
-            <div class="card-body">
-                <div class="list-group">
-                    {% for problem in created_problems %}
-                    <a href="{% url 'problem_detail' problem.id %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
-                        <div>
-                            <strong>{{ problem.title }}</strong>
-                            <div class="text-muted small">Создано {{ problem.created_at|date:"d.m.Y" }}</div>
-                        </div>
-                        <span class="badge bg-{{ problem.difficulty }}">
-                            {% if problem.difficulty == 'easy' %}
-                                Лёгкая
-                            {% elif problem.difficulty == 'medium' %}
-                                Средняя
-                            {% elif problem.difficulty == 'hard' %}
-                                Сложная
+            <!-- ПРАВАЯ КОЛОНКА: Достижения, Верификация, Задачи -->
+            <div class="col-lg-4">
+                <!-- Верификация (Интегрирована в правую колонку) -->
+                {% if profile_user == request.user and not is_support_official %}
+                <div class="content-card">
+                    <div class="content-card-header">
+                        <span><i class="fas fa-shield-alt me-2 text-warning"></i>Статус аккаунта</span>
+                    </div>
+                    <div class="card-body text-center">
+                        {% with p=profile_user.profile %}
+                            {% if p.is_verified %}
+                                <div class="mb-3"><i class="fas fa-check-circle fa-3x text-success"></i></div>
+                                <h6 class="text-success">Verified Uploader</h6>
+                                <p class="small text-muted">Вы можете создавать и публиковать задачи.</p>
+                            {% elif p.verification_status == 'pending' %}
+                                <div class="mb-3"><i class="fas fa-clock fa-3x text-warning"></i></div>
+                                <h6 class="text-warning">На рассмотрении</h6>
+                                <p class="small text-muted">Ваша заявка ожидает одобрения администратора.</p>
+                            {% elif p.verification_status == 'rejected' %}
+                                <div class="mb-3"><i class="fas fa-times-circle fa-3x text-danger"></i></div>
+                                <h6 class="text-danger">Отклонено</h6>
+                                <p class="small text-muted">Заявка отклонена. Свяжитесь с поддержкой.</p>
                             {% else %}
-                                {{ problem.difficulty|title }}
+                                <div class="mb-3"><i class="fas fa-user-shield fa-3x text-muted"></i></div>
+                                <h6>Обычный пользователь</h6>
+                                <p class="small text-muted mb-3">Пройдите верификацию, чтобы загружать свои задачи.</p>
+                                <button id="request-verification-btn" class="btn btn-warning w-100">
+                                    <i class="fas fa-paper-plane me-1"></i> Запросить верификацию
+                                </button>
                             {% endif %}
-                        </span>
-                    </a>
-                    {% endfor %}
+                        {% endwith %}
+                    </div>
                 </div>
+                {% endif %}
+
+                <!-- Достижения -->
+                {% if achievements %}
+                <div class="content-card">
+                    <div class="content-card-header">
+                        <span><i class="fas fa-trophy me-2 text-warning"></i>Достижения</span>
+                    </div>
+                    <div class="card-body">
+                        {% for achievement in achievements %}
+                        <span class="achievement-badge">
+                            <span class="achievement-icon">{{ achievement.icon }}</span>
+                            {{ achievement.name }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Созданные задачи -->
+                {% if created_problems %}
+                <div class="content-card">
+                    <div class="content-card-header">
+                        <span><i class="fas fa-file-code me-2 text-info"></i>Мои задачи</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="list-group list-group-flush">
+                            {% for problem in created_problems %}
+                            <a href="{% url 'problem_detail' problem.id %}" class="list-group-item list-group-item-action p-3">
+                                <div class="d-flex w-100 justify-content-between align-items-center">
+                                    <div class="text-truncate pe-2">
+                                        <h6 class="mb-1 text-truncate">{{ problem.title }}</h6>
+                                        <small class="text-muted">{{ problem.created_at|date:"d.m.Y" }}</small>
+                                    </div>
+                                    <span class="badge {% if problem.difficulty == 'easy' %}bg-success{% elif problem.difficulty == 'medium' %}bg-warning text-dark{% else %}bg-danger{% endif %} rounded-pill">
+                                        {% if problem.difficulty == 'easy' %}Easy{% elif problem.difficulty == 'medium' %}Med{% else %}Hard{% endif %}
+                                    </span>
+                                </div>
+                            </a>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
             </div>
         </div>
-        {% endif %}
     </div>
+
+    <!-- Скрипт верификации -->
+    <script>
+        document.getElementById('request-verification-btn')?.addEventListener('click', async (e) => {
+            e.target.disabled = true;
+            const originalText = e.target.innerHTML;
+            e.target.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Отправка...';
+
+            try {
+                const r = await fetch("{% url 'request_verification' %}", {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': '{{ csrf_token }}'},
+                });
+                const data = await r.json();
+                alert(data.message || (data.success ? 'Request sent.' : 'Request failed.'));
+                if (data.success) location.reload();
+                else {
+                    e.target.disabled = false;
+                    e.target.innerHTML = originalText;
+                }
+            } catch (err) {
+                alert('Ошибка сети. Попробуйте позже.');
+                e.target.disabled = false;
+                e.target.innerHTML = originalText;
+            }
+        });
+    </script>
 
     <!-- Подвал -->
     <footer class="footer mt-5">

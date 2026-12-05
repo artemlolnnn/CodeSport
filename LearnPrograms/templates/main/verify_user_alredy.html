@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-4">
+    <div class="alert alert-info">
+        This verification request has already been processed
+        (status: <strong>{{ profile.verification_status }}</strong>).
+    </div>
+</div>
+{% endblock %}

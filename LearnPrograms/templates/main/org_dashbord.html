@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Класс: {{ org.name }}</h2>
+        <div>
+            <span class="badge bg-secondary p-2 fs-6">Код для входа: {{ org.invite_code }}</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">Успеваемость учеников</h5>
+        </div>
+        <div class="card-body p-0">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Ученик</th>
+                        <th>Посылок отправлено</th>
+                        <th>Задач решено</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for data in students_data %}
+                    <tr>
+                        <td><strong>{{ data.user.username }}</strong></td>
+                        <td>{{ data.total_subs }}</td>
+                        <td><span class="badge bg-success">{{ data.solved }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

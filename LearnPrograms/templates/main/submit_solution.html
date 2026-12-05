@@ -1,5 +1,5 @@
-<!-- templates/main/submit_solution.html -->
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}CodeSport - Отправить решение для {{ problem.title }}{% endblock %}
 
@@ -14,13 +14,14 @@
     </div>
 
     <div class="row">
-        <div class="col-lg-8">
+        <!-- Левая колонка: Форма и Редактор -->
+        <div class="col-lg-8 mb-4">
             <div class="card">
                 <div class="card-header">
                     <h5 class="mb-0">Код решения</h5>
                 </div>
                 <div class="card-body">
-                    <form method="post">
+                    <form method="post" id="solution-form">
                         {% csrf_token %}
 
                         {% if form.errors %}
@@ -46,6 +47,7 @@
 
                         <div class="mb-3">
                             <label for="{{ form.code.id_for_label }}" class="form-label">Ваш код</label>
+                            <!-- Сюда CodeMirror вставит свой редактор -->
                             {{ form.code }}
                         </div>
 
@@ -58,7 +60,23 @@
             </div>
         </div>
 
+        <!-- Правая колонка: Справочник и Инфо -->
         <div class="col-lg-4">
+            <!-- Справочник -->
+            <div class="card mb-4" id="handbook">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-book-open me-2"></i>Справочник</h5>
+                    <div class="handbook-tabs" id="handbookTabs"></div>
+                    <input type="search" id="handbookSearch" class="form-control form-control-sm mt-2"
+                           placeholder="Найти функцию…" autocomplete="off">
+                </div>
+                <div class="handbook-body" id="handbookBody"></div>
+                <div class="card-footer text-muted small py-2">
+                    Клик по строке вставляет фрагмент в редактор
+                </div>
+            </div>
+
+            <!-- Информация о задаче -->
             <div class="card mb-4">
                 <div class="card-header">
                     <h5 class="mb-0">Информация о задаче</h5>
@@ -69,16 +87,17 @@
                         {% if problem.difficulty == 'easy' %}
                         <span class="badge bg-success">Лёгкая</span>
                         {% elif problem.difficulty == 'medium' %}
-                        <span class="badge bg-warning">Средняя</span>
+                        <span class="badge bg-warning text-dark">Средняя</span>
                         {% else %}
                         <span class="badge bg-danger">Сложная</span>
                         {% endif %}
                     </div>
                     <p class="small mb-0">Ограничение по времени: {{ problem.time_limit }} секунд</p>
-                    <p class="small">Ограничение по памяти: {{ problem.memory_limit }} МБ</p>
+                    <p class="small mb-0">Ограничение по памяти: {{ problem.memory_limit }} МБ</p>
                 </div>
             </div>
 
+            <!-- Рекомендации -->
             <div class="card">
                 <div class="card-header">
                     <h5 class="mb-0">Рекомендации по отправке</h5>
@@ -98,10 +117,202 @@
 {% endblock %}
 
 {% block extra_css %}
+<!-- CodeMirror CSS -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+<!-- CSS для всплывающих подсказок -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
+
 <style>
-    .code-editor {
+    /* --- Стили для CodeMirror --- */
+    .CodeMirror {
+        height: 500px; /* Высота редактора */
         font-family: 'Roboto Mono', monospace;
         font-size: 14px;
+        line-height: 1.5;
+        border: 1px solid #dee2e6;
+        border-radius: .375rem;
+        transition: border-color .15s, box-shadow .15s;
     }
+    .CodeMirror-focused {
+        border-color: #86b7fe;
+        outline: 0;
+        box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .25);
+    }
+    .CodeMirror-gutters {
+        border-right: 1px solid rgba(255,255,255,.06);
+    }
+    /* Подсветка при вставке из справочника */
+    .CodeMirror.hb-inserted {
+        box-shadow: 0 0 0 3px rgba(13, 110, 253, .5);
+    }
+    /* Стили для окна подсказок (чтобы не сливалось с темной темой) */
+    .CodeMirror-hints {
+        z-index: 9999;
+        font-family: 'Roboto Mono', monospace;
+        font-size: 13px;
+    }
+
+    /* --- Стили для Справочника --- */
+    .handbook-body {
+        max-height: 450px;
+        overflow-y: auto;
+        padding: 0.5rem;
+    }
+    .handbook-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 0.5rem;
+    }
+    .hb-tab {
+        border: 1px solid #dee2e6;
+        background: #fff;
+        color: #6c757d;
+        border-radius: 999px;
+        font-size: 11px;
+        padding: 4px 10px;
+        transition: background-color .15s, color .15s;
+    }
+    .hb-tab:hover { background: #cfe2ff; border-color: #9ec5fe; color: #052c65; }
+    .hb-tab.active { background: #0d6efd; border-color: #0d6efd; color: #fff; }
+
+    .hb-chapter { border-bottom: 1px solid rgba(0,0,0,.08); padding: 0.2rem 0; }
+    .hb-chapter summary {
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 700;
+        color: #495057;
+        list-style: none;
+        padding: 2px 0;
+    }
+    .hb-chapter summary::-webkit-details-marker { display: none; }
+    .hb-chapter summary::before { content: "▸ "; color: #6c757d; }
+    .hb-chapter[open] summary::before { content: "▾ "; }
+
+    .hb-item {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        width: 100%;
+        text-align: left;
+        border: 0;
+        background: transparent;
+        border-radius: 6px;
+        padding: 4px 8px;
+        margin-top: 2px;
+        transition: background-color .12s;
+    }
+    .hb-item:hover { background: #cfe2ff; }
+    .hb-sig { font-family: monospace; font-size: 11.5px; color: #212529; }
+    .hb-hint { font-size: 11px; color: #6c757d; line-height: 1.25; }
+    .hb-empty { font-size: 12px; color: #6c757d; margin: 0.5rem; }
 </style>
+{% endblock %}
+
+{% block extra_js %}
+<!-- CodeMirror JS (Ядро и режимы) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+
+<!-- Аддоны (автозакрытие, подсветка скобок, активная строка) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+
+<!-- Аддоны для подсказок -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/anyword-hint.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/python-hint.min.js"></script>
+
+<script>
+    // Инициализация редактора
+    (function () {
+        const ta = document.getElementById('id_code');
+        if (!ta || typeof CodeMirror === 'undefined') return;
+
+        const MODES = {
+            python: 'python',
+            cpp: 'text/x-c++src',
+            java: 'text/x-java',
+            javascript: 'javascript',
+        };
+
+        const langSelect = document.getElementById('id_language');
+        const initialMode = MODES[langSelect && langSelect.value] || 'python';
+
+        const cm = CodeMirror.fromTextArea(ta, {
+            mode: initialMode,
+            theme: 'material-darker',
+            lineNumbers: true,
+            indentUnit: 4,
+            tabSize: 4,
+            indentWithTabs: false,
+            autoCloseBrackets: true,
+            matchBrackets: true,
+            styleActiveLine: true,
+            lineWrapping: false,
+            viewportMargin: Infinity,
+            extraKeys: {
+                'Ctrl-Space': 'autocomplete', // Ручной вызов
+                'Tab': function (cm) {
+                    if (cm.somethingSelected()) cm.indentSelection('add');
+                    else cm.replaceSelection(' '.repeat(cm.getOption('indentUnit')));
+                },
+                'Shift-Tab': 'indentLess',
+            },
+            hintOptions: {
+                completeSingle: false, // Не вставлять автоподсказку, если вариант один
+            }
+        });
+
+        window.codeMirrorInstance = cm;
+
+        // --- Логика автоподсказок  ---
+        cm.on('inputRead', function (editor, change) {
+            // Игнорируем пробелы и спецсимволы
+            if (change.text && change.text.length > 0) {
+                const lastChar = change.text[0];
+                if ([' ', ';', ':', ',', '.', '(', ')', '[', ']', '{', '}'].includes(lastChar)) {
+                    return;
+                }
+            }
+
+            // Не показываем, если окно уже открыто
+            if (editor.state.completionActive) return;
+
+            // Официальная команда автодополнения
+            editor.execCommand('autocomplete');
+        });
+
+        // --- Исправление отправки формы ---
+        ta.removeAttribute('required');
+        cm.on('change', function() {
+            cm.save();
+        });
+        const form = ta.closest('form');
+        if (form) {
+            form.addEventListener('submit', function () {
+                cm.save();
+            });
+        }
+
+        // Смена режима при переключении языка
+        if (langSelect) {
+            langSelect.addEventListener('change', function () {
+                cm.setOption('mode', MODES[langSelect.value] || 'python');
+                cm.focus();
+            });
+        }
+    })();
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/anyword-hint.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/python-hint.min.js"></script>
+
+<!-- Подключаем сам справочник -->
+<script src="{% static 'main/handbook.js' %}"></script>
 {% endblock %}

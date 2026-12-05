@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+</head>
+<body style="margin: 0; padding: 0; background-color: #f4f6f8; font-family: Arial, sans-serif;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f4f6f8; padding: 40px 0;">
+        <tr>
+            <td align="center">
+                <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.05);">
+
+                    <!-- Шапка письма -->
+                    <tr>
+                        <td style="background-color: #2c3e50; padding: 30px; text-align: center;">
+                            <h1 style="color: #ffffff; margin: 0; font-size: 24px;">CodeSport</h1>
+                            <p style="color: #3498db; margin: 5px 0 0 0; font-size: 14px;">Платформа для поиска талантов</p>
+                        </td>
+                    </tr>
+
+                    <!-- Тело письма -->
+                    <tr>
+                        <td style="padding: 40px 30px;">
+                            <h2 style="color: #333333; margin-top: 0;">Новый отклик на вакансию!</h2>
+                            <p style="color: #555555; font-size: 16px; line-height: 1.5;">
+                                Кандидат <strong>{{ applicant.username }}</strong> успешно прошел тестовое задание и откликнулся на вакансию <strong>«{{ vacancy.title }}»</strong>.
+                            </p>
+
+                            <div style="background-color: #f8f9fa; border-left: 4px solid #3498db; padding: 15px 20px; margin: 25px 0;">
+                                <h3 style="margin: 0 0 10px 0; color: #333; font-size: 18px;">Сопроводительное письмо:</h3>
+                                <p style="margin: 0; color: #555; font-size: 15px; line-height: 1.6;">
+                                    {{ application.resume_text|linebreaksbr }}
+                                </p>
+                            </div>
+
+                            <h3 style="color: #333; font-size: 18px; margin-bottom: 10px;">Контакты кандидата:</h3>
+                            <ul style="color: #555; font-size: 15px; line-height: 1.6; padding-left: 20px;">
+                                <li>Имя пользователя: <strong>{{ applicant.username }}</strong></li>
+                                <li>Email: <a href="mailto:{{ applicant.email }}" style="color: #3498db;">{{ applicant.email|default:"Не указан" }}</a></li>
+                            </ul>
+
+                            <!-- Кнопка -->
+                            <table width="100%" cellpadding="0" cellspacing="0" style="margin-top: 30px;">
+                                <tr>
+                                    <td align="center">
+                                        <a href="{{ site_url }}/jobs/{{ vacancy.id }}/" style="background-color: #3498db; color: #ffffff; text-decoration: none; padding: 14px 30px; border-radius: 5px; font-weight: bold; font-size: 16px; display: inline-block;">
+                                            Открыть вакансию на сайте
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            {% if application.resume_file %}
+                            <p style="color: #888; font-size: 13px; text-align: center; margin-top: 20px;">
+                                📎 Резюме прикреплено к этому письму.
+                            </p>
+                            {% endif %}
+                        </td>
+                    </tr>
+
+                    <!-- Подвал -->
+                    <tr>
+                        <td style="background-color: #f8f9fa; padding: 20px; text-align: center; color: #888888; font-size: 12px;">
+                            Это письмо было автоматически сгенерировано платформой CodeSport.<br>
+                            &copy; 2026 CodeSport. Все права защищены.
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

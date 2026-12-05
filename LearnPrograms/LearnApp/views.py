@@ -1,24 +1,32 @@
 import secrets
+from datetime import datetime, timedelta
+from functools import wraps
 
 from django.contrib.auth.hashers import make_password
-from django.core.exceptions import PermissionDenied
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Count, Q
+from django.db.models.functions import TruncDate
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse, HttpResponseForbidden
 from django.contrib.auth.decorators import login_required
-from django.core.mail import send_mail
+from django.core.mail import send_mail, EmailMultiAlternatives
 from django.conf import settings
+from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .judge.sandbox import run_sandboxed
+from .judge.runner import execute, judge_ready, unavailable_reason
 from .models import *
 from .forms import *
-import random
 import json
-from datetime import datetime, timedelta
-import os, re, shutil, subprocess, sys, tempfile, logging
+import os, re, sys, tempfile, logging
+
+import time
 
 from .utils.throttle import (get_client_ip, throttle, gen_code,
                        code_is_fresh, bump_attempt,
@@ -52,12 +60,26 @@ EMAIL_ACTIONS = {
 }
 EMAIL_LIMIT = (3, 600)   # 3 письма / 10 мин на адрес
 
+# 3 посылки в минуту на пользователя: каждая компилируется и выполняется.
+SUBMIT_LIMIT = (3, 60)
+
+# Имя пользователя: 3-32 символа, буквы/цифры и @ . + - _
+USERNAME_RE = re.compile(r'^[A-Za-z0-9_@.+-]{3,32}$')
+
+# Служебные имена нельзя занимать при регистрации.
+RESERVED_USERNAMES = {
+    'codesupportofficial', 'admin', 'administrator',
+    'support', 'moderator', 'root',
+}
+
 SIGNUP_SESSION_KEYS = ('verification_code', 'signup_data',
                        'verification_time', 'signup_code_attempts')
 LOGIN_SESSION_KEYS = ('login_verification_code', 'login_user_id',
                       'login_verification_time', 'login_code_attempts')
 RESET_SESSION_KEYS = ('reset_code', 'reset_email',
                       'reset_time', 'reset_code_attempts')
+
+ADMIN_EMAIL = getattr(settings, 'SUPPORT_EMAIL', settings.DEFAULT_FROM_EMAIL)
 
 def _clear_session(request, keys):
     for k in keys:
@@ -126,7 +148,7 @@ def login_view(request):
             verification_code = gen_code()
             request.session['login_verification_code'] = verification_code
             request.session['login_user_id'] = user.id
-            request.session['login_verification_time'] = datetime.now().isoformat()
+            request.session['login_verification_time'] = timezone.now().isoformat()
             request.session['login_code_attempts'] = 0
             request.session.modified = True
 
@@ -163,10 +185,21 @@ def login_view(request):
 
             if not username or not email or not password:
                 return JsonResponse({'success': False, 'message': 'Заполните все поля.'})
+            if not USERNAME_RE.match(username):
+                return JsonResponse({
+                    'success': False,
+                    'message': 'Имя: 3–32 символа, буквы, цифры и @ . + - _'
+                })
+            if username.lower() in RESERVED_USERNAMES:
+                return JsonResponse({'success': False,
+                                     'message': 'Это имя зарезервировано.'})
             if password != confirm_password:
                 return JsonResponse({'success': False, 'message': 'Пароли не совпадают.'})
-            if len(password) < 8:
-                return JsonResponse({'success': False, 'message': 'Пароль слишком короткий.'})
+            try:
+                validate_password(password, User(username=username, email=email))
+            except ValidationError as exc:
+                return JsonResponse({'success': False,
+                                     'message': ' '.join(exc.messages)})
             if User.objects.filter(username__iexact=username).exists():
                 return JsonResponse({'success': False, 'message': 'Имя пользователя занято.'})
             if User.objects.filter(email__iexact=email).exists():
@@ -379,12 +412,16 @@ def login_view(request):
                 return JsonResponse({'success': False, 'message': 'Слишком много попыток.'})
             if not secrets.compare_digest(verification_code, stored_code):
                 return JsonResponse({'success': False, 'message': 'Неверный код.'})
-            if len(new_password) < 8:
-                return JsonResponse({'success': False, 'message': 'Пароль слишком короткий.'})
 
             user = User.objects.filter(email__iexact=email).first()
             if user is None:
                 return JsonResponse({'success': False, 'message': 'Ошибка.'})
+
+            try:
+                validate_password(new_password, user)
+            except ValidationError as exc:
+                return JsonResponse({'success': False,
+                                     'message': ' '.join(exc.messages)})
 
             user.set_password(new_password)
             user.save()
@@ -427,9 +464,158 @@ def home(request):
 
 
 def is_support_official(user):
-    """Check if user is CodeSupportOfficial"""
-    return user.username == 'CodeSupportOfficial'
+    """Администратор панели: суперпользователь или участник служебной группы.
 
+    Права больше не привязаны к имени пользователя: имя можно занять
+    при регистрации, и такая проверка давала бы полный доступ.
+    """
+    if not getattr(user, 'is_authenticated', False):
+        return False
+    if user.is_superuser:
+        return True
+    return user.groups.filter(name=settings.CODESPORT_ADMIN_GROUP).exists()
+
+
+@login_required
+@require_POST
+def process_verification(request, profile_id):
+    if not is_support_official(request.user):
+        return JsonResponse({'success': False, 'message': 'Access denied'}, status=403)
+
+    profile = get_object_or_404(UserProfile, id=profile_id)
+    if profile.verification_status != 'pending':
+        return JsonResponse({'success': False, 'message': 'Not pending'})
+
+    action = request.POST.get('action')
+    if action == 'approve':
+        profile.is_verified = True
+        profile.verification_status = 'approved'
+    elif action == 'deny':
+        profile.is_verified = False
+        profile.verification_status = 'rejected'
+    else:
+        return JsonResponse({'success': False, 'message': 'Invalid action'})
+
+    profile.verification_processed_at = timezone.now()
+    profile.verification_token = ''
+    profile.save()
+    return JsonResponse({'success': True})
+
+def verify_user_action(request, token, action):
+    if not request.user.is_authenticated or not is_support_official(request.user):
+        return render(request, 'main/verify_user_login_required.html', status=403)
+
+    if action not in ('approve', 'deny'):
+        return HttpResponse('Invalid action', status=400)
+
+    profile = get_object_or_404(UserProfile, verification_token=token)
+
+    if profile.verification_status != 'pending':
+        return render(request, 'main/verify_user_already.html',
+                      {'profile': profile}, status=400)
+
+    if request.method == 'POST':
+        if action == 'approve':
+            profile.is_verified = True
+            profile.verification_status = 'approved'
+        else:
+            profile.is_verified = False
+            profile.verification_status = 'rejected'
+
+        profile.verification_processed_at = timezone.now()
+        profile.verification_token = ''
+        profile.save()
+        messages.success(request, f'Verification {profile.verification_status} for {profile.user.username}.')
+        return redirect('admin_panel')
+
+    return render(request, 'main/verify_user_confirm.html', {
+        'profile': profile,
+        'target_user': profile.user,
+        'action': action,
+    })
+
+@login_required
+@require_POST
+def request_verification(request):
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+
+    if is_support_official(request.user):
+        return JsonResponse({'success': False, 'message': 'Admin is already trusted.'})
+
+    if profile.verification_status == 'pending':
+        return JsonResponse({'success': False,
+                             'message': 'Your request is already pending review.'})
+
+    if profile.verification_status == 'rejected':
+        return JsonResponse({'success': False,
+                             'message': 'Your previous request was rejected. Contact the admin.'})
+
+    if profile.is_verified:
+        return JsonResponse({'success': False, 'message': 'You are already verified.'})
+
+    token = secrets.token_urlsafe(48)
+    profile.verification_token = token
+    profile.verification_status = 'pending'
+    profile.verification_requested_at = timezone.now()
+    profile.save()
+
+    approve_url = request.build_absolute_uri(
+        reverse('verify_user_action', args=[token, 'approve'])
+    )
+    deny_url = request.build_absolute_uri(
+        reverse('verify_user_action', args=[token, 'deny'])
+    )
+
+    body = (
+        f'User "{request.user.username}" (id={request.user.id}, '
+        f'email={request.user.email}) is requesting verification '
+        f'to upload problems.\n\n'
+        f'Approve: {approve_url}\n'
+        f'Deny:    {deny_url}\n\n'
+        f'You can also process this from the admin panel.'
+    )
+
+    try:
+        send_mail(
+            f'[CodeSport] Verification request: {request.user.username}',
+            body,
+            settings.DEFAULT_FROM_EMAIL,
+            ["codesportsupport@gmail.com"],
+            fail_silently=False,
+        )
+    except Exception as e:
+        profile.verification_status = 'none'
+        profile.verification_token = ''
+        profile.verification_requested_at = None
+        profile.save()
+        return JsonResponse({'success': False,
+                             'message': f'Failed to send email: {e}'})
+
+    return JsonResponse({'success': True,
+                         'message': 'Verification request sent. Please wait for approval.'})
+
+
+def require_verified(view_func):
+    """Block problem uploads unless the user is verified (admin bypasses)."""
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect('login')
+
+        if is_support_official(request.user):
+            return view_func(request, *args, **kwargs)
+
+        profile = UserProfile.objects.filter(user=request.user).first()
+        if not profile or not profile.is_verified:
+            messages.error(
+                request,
+                'You must be verified before uploading problems. '
+                'Request verification from your profile page.'
+            )
+            return redirect('profile_by_username', username=request.user.username)
+
+        return view_func(request, *args, **kwargs)
+    return _wrapped
 
 @login_required
 def admin_panel(request):
@@ -451,6 +637,10 @@ def admin_panel(request):
     all_users = User.objects.all().order_by('-date_joined')
     recent_submissions = Submission.objects.all().order_by('-submitted_at')[:20]
 
+    pending_verifications = UserProfile.objects.filter(
+        verification_status='pending'
+    ).select_related('user').order_by('verification_requested_at')
+
     context = {
         'total_problems': total_problems,
         'total_users': total_users,
@@ -462,25 +652,27 @@ def admin_panel(request):
         'all_users': all_users,
         'recent_submissions': recent_submissions,
         'is_support_official': True,
+        'pending_verifications': pending_verifications,
     }
 
     return render(request, 'main/admin_panel.html', context)
 
 
 @login_required
-@require_POST
 def delete_problem(request, problem_id):
-    """Delete a problem (CodeSupportOfficial only)"""
-    if not is_support_official(request.user):
-        return JsonResponse({'success': False, 'message': 'Access denied'}, status=403)
+    problem = get_object_or_404(Problem, id=problem_id)
 
-    try:
-        problem = Problem.objects.get(id=problem_id)
-        problem.delete()
-        return JsonResponse({'success': True})
-    except Problem.DoesNotExist:
-        return JsonResponse({'success': False, 'message': 'Problem not found'})
+    if request.user == problem.author or request.user.is_superuser:
+        if request.method == 'POST':
+            problem.delete()
+            messages.success(request, f'Задача "{problem.title}" успешно удалена.')
+            return redirect('problems')
+        else:
+            messages.error(request, 'Неверный метод запроса.')
+    else:
+        messages.error(request, 'У вас нет прав на удаление этой задачи.')
 
+    return redirect('problem_detail', problem_id=problem.id)
 
 @login_required
 @require_POST
@@ -491,8 +683,9 @@ def delete_user(request, user_id):
 
     try:
         user = User.objects.get(id=user_id)
-        if user.username == 'CodeSupportOfficial':
-            return JsonResponse({'success': False, 'message': 'Cannot delete main admin account'})
+        if user.is_superuser or user == request.user:
+            return JsonResponse({'success': False,
+                                 'message': 'Cannot delete this account.'})
         user.delete()
         return JsonResponse({'success': True})
     except User.DoesNotExist:
@@ -502,32 +695,42 @@ def delete_user(request, user_id):
 @login_required
 @require_POST
 def toggle_staff(request, user_id):
-    """Toggle staff status for a user (CodeSupportOfficial only)"""
-    # Check if user is CodeSupportOfficial
-    if request.user.username != 'CodeSupportOfficial':
+    """Выдать или забрать доступ к панели управления."""
+    if not is_support_official(request.user):
         return JsonResponse({
             'success': False,
-            'message': 'Access denied. Only CodeSupportOfficial can perform this action.'
+            'message': 'Access denied.'
         }, status=403)
 
     try:
         user = User.objects.get(id=user_id)
 
-        # Prevent modifying CodeSupportOfficial account
-        if user.username == 'CodeSupportOfficial':
+        if user.is_superuser:
             return JsonResponse({
                 'success': False,
-                'message': 'Cannot modify CodeSupportOfficial account.'
+                'message': 'Cannot modify a superuser account.'
+            })
+        if user == request.user:
+            return JsonResponse({
+                'success': False,
+                'message': 'Cannot change your own admin status.'
             })
 
-        # Toggle staff status
-        user.is_staff = not user.is_staff
-        user.save()
-
+        admin_group, _ = Group.objects.get_or_create(
+            name=settings.CODESPORT_ADMIN_GROUP)
+        if user.groups.filter(name=admin_group.name).exists():
+            user.groups.remove(admin_group)
+            user.is_staff = user.is_superuser
+            granted = False
+        else:
+            user.groups.add(admin_group)
+            user.is_staff = True
+            granted = True
+        user.save(update_fields=['is_staff'])
 
         return JsonResponse({
             'success': True,
-            'message': f'Admin status {"granted" if user.is_staff else "revoked"} for {user.username}',
+            'message': f'Admin status {"granted" if granted else "revoked"} for {user.username}',
             'is_staff': user.is_staff
         })
 
@@ -536,32 +739,41 @@ def toggle_staff(request, user_id):
             'success': False,
             'message': 'User not found.'
         }, status=404)
-    except Exception as e:
+    except Exception:
+        logger.exception('toggle_staff failed for user_id=%s', user_id)
         return JsonResponse({
             'success': False,
-            'message': f'Error: {str(e)}'
+            'message': 'Internal error.'
         }, status=500)
 
 
 @login_required
 def edit_problem(request, problem_id):
-    if not is_support_official(request.user):
-        raise PermissionDenied("Access denied")
-
     problem = get_object_or_404(Problem, id=problem_id)
+
+    # Редактировать может автор задачи ИЛИ CodeSupportOfficial
+    is_owner = (problem.author == request.user)
+    is_admin = is_support_official(request.user)
+
+    if not (is_owner or is_admin):
+        raise PermissionDenied("Access denied")
 
     if request.method == 'POST':
         form = ProblemForm(request.POST, instance=problem)
         if form.is_valid():
             form.save()
             messages.success(request, 'Problem updated successfully!')
-            return redirect('admin_panel')  # This will use the new URL name
+            # Куда возвращаем: админа — в админку, автора — на страницу задачи
+            if is_owner and not is_admin:
+                return redirect('problem_detail', problem_id=problem.id)
+            return redirect('admin_panel')
     else:
         form = ProblemForm(instance=problem)
 
     return render(request, 'main/edit_problem.html', {
         'form': form,
-        'problem': problem
+        'problem': problem,
+        'is_owner': is_owner,
     })
 
 
@@ -570,20 +782,43 @@ def problems(request):
     problems_list = Problem.objects.all().order_by('-created_at')
     return render(request, 'main/problems.html', {'problems': problems_list})
 
+
 @login_required
+@require_verified
 def create_problem(request):
+    # 1. Получаем классы, которыми владеет учитель
+    my_classes = Organization.objects.filter(owner=request.user)
+
     if request.method == 'POST':
         form = ProblemForm(request.POST)
         if form.is_valid():
             problem = form.save(commit=False)
             problem.author = request.user
+
+            # 2. Обрабатываем выбранный класс (если он есть в POST-запросе)
+            org_id = request.POST.get('organization')
+            if org_id:
+                try:
+                    # БЕЗОПАСНОСТЬ: Ищем класс только среди тех, где owner=request.user
+                    # Если хакер подменит ID в коде страницы, он получит ошибку
+                    selected_org = Organization.objects.get(id=org_id, owner=request.user)
+                    problem.organization = selected_org
+                except Organization.DoesNotExist:
+                    messages.error(request, "Ошибка: выбранный класс не найден или у вас нет к нему доступа.")
+                    return render(request, 'main/create_problem.html', {'form': form, 'my_classes': my_classes})
+
             problem.save()
-            
+
             messages.success(request, 'Problem created successfully! Now add test cases and solutions.')
             return redirect('add_test_cases', problem_id=problem.id)
     else:
         form = ProblemForm()
-    return render(request, 'main/create_problem.html', {'form': form})
+
+    # 3. Передаем классы в контекст шаблона
+    return render(request, 'main/create_problem.html', {
+        'form': form,
+        'my_classes': my_classes
+    })
 
 @login_required
 def add_test_cases(request, problem_id):
@@ -654,13 +889,19 @@ def delete_test_case(request, test_case_id):
 @login_required
 def add_solutions(request, problem_id):
     problem = get_object_or_404(Problem, id=problem_id)
-    
     is_owner = (problem.author == request.user)
-    
+
+    # Показываем решения только тем, кто решил задачу (и владельцу — всегда)
+    has_solved = Submission.objects.filter(
+        user=request.user,
+        problem=problem,
+        verdict='accepted',
+    ).exists()
+
     if request.method == 'POST':
         if not is_owner:
-            return HttpResponseForbidden("You don't have permission to add solutions to this problem.")
-        
+            return HttpResponseForbidden(
+                "You don't have permission to add solutions to this problem.")
         form = SolutionForm(request.POST)
         if form.is_valid():
             solution = form.save(commit=False)
@@ -670,13 +911,21 @@ def add_solutions(request, problem_id):
             return redirect('add_solutions', problem_id=problem.id)
     else:
         form = SolutionForm()
-    
-    solutions = Solution.objects.filter(problem=problem)
+
+    # Ключевое: фильтрация на уровне БД, а не в шаблоне
+    if is_owner:
+        solutions = Solution.objects.filter(problem=problem)
+    elif has_solved:
+        solutions = Solution.objects.filter(problem=problem, is_public=True)
+    else:
+        solutions = Solution.objects.none()
+
     return render(request, 'main/add_solutions.html', {
-        'problem': problem, 
-        'form': form, 
+        'problem': problem,
+        'form': form,
         'solutions': solutions,
-        'is_owner': is_owner
+        'is_owner': is_owner,
+        'has_solved': has_solved,
     })
 
 @login_required
@@ -706,37 +955,103 @@ def problem_detail(request, problem_id):
         'public_test_cases': public_test_cases
     })
 
+def verdict_from_details(details):
+    """
+    Превращает список результатов по тестам в один вердикт.
+    Приоритет — самый «тяжёлый» тип ошибки.
+    """
+    if not details:
+        return 'wrong_answer'
+
+    statuses = [d['status'] for d in details]
+
+    if 'compile_error' in statuses:
+        return 'compile_error'
+
+    for d in details:
+        st = d['status']
+        if st in ('passed', 'skipped'):
+            continue
+        if st == 'timeout':
+            return 'time_limit_exceeded'
+        if st == 'error':
+            msg = (d.get('output') or '').lower()
+            if 'memory limit' in msg or 'sigsegv' in msg:
+                return 'memory_limit_exceeded'
+            if 'time limit' in msg or 'sigxcpu' in msg:
+                return 'time_limit_exceeded'
+            return 'runtime_error'
+        if st == 'failed':
+            return 'wrong_answer'
+
+    # Сюда попадаем, только если не было ни ошибок, ни таймаутов, ни failed.
+    # Единственный корректный вердикт в этом случае — accepted.
+    return 'accepted'
+
 @login_required
 def submit_solution(request, problem_id):
     problem = get_object_or_404(Problem, id=problem_id)
     test_cases = TestCase.objects.filter(problem=problem)
-    
+
     if request.method == 'POST':
+        allowed, retry = throttle(f'submit:user:{request.user.id}', *SUBMIT_LIMIT)
+        if not allowed:
+            messages.error(
+                request,
+                f'Слишком много посылок. Повторите через {retry} сек.'
+            )
+            return redirect('problem_detail', problem_id=problem.id)
+
+        if test_cases.count() > settings.JUDGE_MAX_TEST_CASES:
+            messages.error(
+                request,
+                f'В задаче больше {settings.JUDGE_MAX_TEST_CASES} тестов. '
+                'Обратитесь к автору задачи.'
+            )
+            return redirect('problem_detail', problem_id=problem.id)
+
+        if not judge_ready():
+            messages.error(request, unavailable_reason())
+            return redirect('problem_detail', problem_id=problem.id)
+
         form = SubmissionForm(request.POST)
         if form.is_valid():
             submission = form.save(commit=False)
             submission.problem = problem
             submission.user = request.user
             submission.total_test_cases = test_cases.count()
-            
-            results = run_code(submission.code, submission.language, test_cases)
+
+            results = run_code(
+                submission.code,
+                submission.language,
+                test_cases,
+                time_limit=problem.time_limit,
+                memory_limit=problem.memory_limit,
+            )
             submission.test_cases_passed = results['passed']
-            
-            if results['passed'] == test_cases.count():
-                submission.verdict = 'accepted'
-                messages.success(request, 'Congratulations! All test cases passed.')
-            else:
-                submission.verdict = 'wrong_answer'
-                messages.warning(request, f'{results["passed"]} out of {test_cases.count()} test cases passed.')
-            
+            submission.verdict = verdict_from_details(results['details'])
+
+            print(results['details'])
+
+            verdict_messages = {
+                'accepted': 'Все тесты пройдены!',
+                'wrong_answer': f'{results["passed"]} из {test_cases.count()} тестов пройдено.',
+                'time_limit_exceeded': 'Превышено время выполнения.',
+                'memory_limit_exceeded': 'Превышен лимит памяти.',
+                'runtime_error': 'Ошибка выполнения программы.',
+                'compile_error': 'Ошибка компиляции.',
+            }
+            tag = 'success' if submission.verdict == 'accepted' else 'warning'
+            getattr(messages, tag)(request, verdict_messages[submission.verdict])
+
             submission.save()
             return redirect('submission_result', submission_id=submission.id)
     else:
         initial_code = problem.template_code if problem.template_code else ''
         form = SubmissionForm(initial={'code': initial_code, 'language': 'python'})
-    
+
     return render(request, 'main/submit_solution.html', {
-        'problem': problem, 
+        'problem': problem,
         'form': form,
         'test_cases_count': test_cases.count()
     })
@@ -746,8 +1061,15 @@ def submission_result(request, submission_id):
     submission = get_object_or_404(Submission, id=submission_id, user=request.user)
     return render(request, 'main/submission_result.html', {'submission': submission})
 
-def run_code(code, language, test_cases, timeout=5, compile_timeout=15):
-    test_cases = list(test_cases)
+def _judge_path(temp_dir, name):
+    """Путь к файлу внутри контейнера (/box) или на хосте."""
+    if getattr(settings, 'JUDGE_USE_DOCKER', True):
+        return f'/box/{name}'
+    return os.path.join(temp_dir, name)
+
+
+def run_code(code, language, test_cases, time_limit=5, memory_limit=256):
+    test_cases = list(test_cases)[:settings.JUDGE_MAX_TEST_CASES]
     results = {'passed': 0, 'details': []}
 
     lang = (language or '').lower()
@@ -756,9 +1078,26 @@ def run_code(code, language, test_cases, timeout=5, compile_timeout=15):
     elif lang in ('js', 'javascript'):
         lang = 'javascript'
 
+    # Лимиты задачи, но в разумных пределах: отрицательные и огромные
+    # значения из формы не должны ломать судью.
+    timeout = min(max(int(time_limit or 5), 1), 10)
+    limits = {
+        'mem_mb': min(max(int(memory_limit or 256), 64), 512),
+        'fsize_mb': 16,
+        'nproc': 32,
+    }
+    images = settings.JUDGE_DOCKER_IMAGES
+    compile_timeout = settings.JUDGE_COMPILE_TIMEOUT
+
+    def _normalize_output(s):
+        """Единый вид: LF вместо CRLF/CR, без хвостовых пробелов и \n."""
+        if not s:
+            return ''
+        return s.replace('\r\n', '\n').replace('\r', '\n').rstrip()
+
     def add_detail(tc, status, output, expected=None):
         if expected is None:
-            expected = _as_text(tc.expected_output).strip()
+            expected = _normalize_output(_as_text(tc.expected_output))
         results['details'].append({
             'test_case': tc.order,
             'status': status,
@@ -771,29 +1110,35 @@ def run_code(code, language, test_cases, timeout=5, compile_timeout=15):
         for tc in test_cases:
             add_detail(tc, 'compile_error', message)
 
-    def run_test(cmd, tc, workdir, limits):
-        expected = _as_text(tc.expected_output).strip()
+    def mark_skipped(start, reason='Skipped (previous test failed)'):
+        for skipped in test_cases[start:]:
+            add_detail(skipped, 'skipped', reason,
+                       _normalize_output(_as_text(skipped.expected_output)))
+
+    def run_test(cmd, tc, workdir, run_limits, image):
+        expected = _normalize_output(_as_text(tc.expected_output))
         input_data = _as_text(tc.input)
 
-        res = run_sandboxed(
+        res = execute(
             cmd, input_data, timeout, workdir,
-            mem_mb=limits['mem_mb'],
-            fsize_mb=limits['fsize_mb'],
-            nproc=limits['nproc'],
+            image=image,
+            mem_mb=run_limits['mem_mb'],
+            fsize_mb=run_limits['fsize_mb'],
+            nproc=run_limits['nproc'],
         )
 
         if res.error:
             add_detail(tc, 'error', f'Runtime Error: {res.error}', expected)
-            return
+            return False
         if res.timed_out:
             add_detail(tc, 'timeout', 'Time Limit Exceeded', expected)
-            return
+            return False
 
         output, stderr = res.stdout, res.stderr
+        output = _normalize_output(output)
 
         if res.returncode != 0:
             if res.returncode < 0:
-                # Убит сигналом — обычно это RLIMIT_AS / RLIMIT_CPU
                 sig = -res.returncode
                 try:
                     name = _signal.Signals(sig).name
@@ -809,56 +1154,57 @@ def run_code(code, language, test_cases, timeout=5, compile_timeout=15):
             else:
                 err = stderr or output or f'Exit code {res.returncode}'
                 add_detail(tc, 'error', err, expected)
-        elif output == expected:
+            return False
+        if output == expected:
             results['passed'] += 1
             add_detail(tc, 'passed', output, expected)
-        else:
-            add_detail(tc, 'failed', output, expected)
+            return True
+        add_detail(tc, 'failed', output, expected)
+        return False
 
-    def run_interpreted(suffix, cmd_prefix, limits):
-        with tempfile.TemporaryDirectory(prefix='judge_') as temp_dir:
-            src = os.path.join(temp_dir, f'solution{suffix}')
+    def run_interpreted(filename, argv, image):
+        with tempfile.TemporaryDirectory(
+                prefix='judge_', ignore_cleanup_errors=True) as temp_dir:
+            src = os.path.join(temp_dir, filename)
             with open(src, 'w', encoding='utf-8') as f:
                 f.write(code)
             os.chmod(src, 0o644)
 
-            for tc in test_cases:
-                run_test([*cmd_prefix, src], tc, temp_dir, limits)
+            cmd = [*argv, _judge_path(temp_dir, filename)]
+            for index, tc in enumerate(test_cases):
+                if not run_test(cmd, tc, temp_dir, limits, image):
+                    mark_skipped(index + 1)
+                    break
 
     # ---------------- Python ----------------
     if lang == 'python':
-        run_interpreted('.py', [sys.executable], DEFAULT_LIMITS)
+        run_interpreted('solution.py', ['python3'], images['python'])
 
     # ---------------- JavaScript ----------------
     elif lang == 'javascript':
-        run_interpreted('.js', ['node'], DEFAULT_LIMITS)
+        run_interpreted('solution.js', ['node'], images['javascript'])
 
     # ---------------- C++ ----------------
     elif lang == 'cpp':
-        base_dir = os.environ.get('JUDGE_TMP') or os.path.join(
-            tempfile.gettempdir(), 'judge'
-        )
-        os.makedirs(base_dir, exist_ok=True)
-        os.chmod(base_dir, 0o700)
-
-        with tempfile.TemporaryDirectory(dir=base_dir, prefix='judge_') as temp_dir:
+        with tempfile.TemporaryDirectory(
+                prefix='judge_', ignore_cleanup_errors=True) as temp_dir:
             src = os.path.join(temp_dir, 'solution.cpp')
-            exe = os.path.join(temp_dir, 'solution')
-
             with open(src, 'w', encoding='utf-8') as f:
                 f.write(code)
             os.chmod(src, 0o644)
+            # Пользователь nobody в контейнере должен создать бинарник.
+            os.chmod(temp_dir, 0o777)
 
-            # ---- Компиляция в песочнице ----
-            res = run_sandboxed(
-                ['g++', '-std=c++17', '-O2', '-pipe',
-                 '-fno-asm',           # опционально: чуть меньше «магии»
-                 src, '-o', exe],
+            res = execute(
+                ['g++', '-std=c++17', '-O2', '-pipe', '-fno-asm',
+                 _judge_path(temp_dir, 'solution.cpp'),
+                 '-o', _judge_path(temp_dir, 'solution')],
                 '', compile_timeout, temp_dir,
+                image=images['cpp'],
                 mem_mb=COMPILE_LIMITS['mem_mb'],
                 fsize_mb=COMPILE_LIMITS['fsize_mb'],
                 nproc=COMPILE_LIMITS['nproc'],
-                env={'PATH': '/usr/bin:/bin'},
+                writable=True,
             )
             if res.error:
                 mark_compile_error(res.error)
@@ -871,15 +1217,19 @@ def run_code(code, language, test_cases, timeout=5, compile_timeout=15):
                 mark_compile_error(msg)
                 return results
 
-            if os.name != 'nt':
-                os.chmod(exe, 0o755)
+            if not getattr(settings, 'JUDGE_USE_DOCKER', True) and os.name != 'nt':
+                os.chmod(os.path.join(temp_dir, 'solution'), 0o755)
 
-            for tc in test_cases:
-                run_test([exe], tc, temp_dir, DEFAULT_LIMITS)
+            exe = _judge_path(temp_dir, 'solution')
+            for index, tc in enumerate(test_cases):
+                if not run_test([exe], tc, temp_dir, limits, images['cpp']):
+                    mark_skipped(index + 1)
+                    break
 
     # ---------------- Java ----------------
     elif lang == 'java':
-        with tempfile.TemporaryDirectory(prefix='judge_') as temp_dir:
+        with tempfile.TemporaryDirectory(
+                prefix='judge_', ignore_cleanup_errors=True) as temp_dir:
             match = (
                 re.search(r'public\s+(?:final\s+|abstract\s+)?class\s+(\w+)', code)
                 or re.search(r'class\s+(\w+)', code)
@@ -889,14 +1239,16 @@ def run_code(code, language, test_cases, timeout=5, compile_timeout=15):
 
             with open(src, 'w', encoding='utf-8') as f:
                 f.write(code)
+            os.chmod(temp_dir, 0o777)
 
-            res = run_sandboxed(
-                ['javac', f'{class_name}.java'],
+            res = execute(
+                ['javac', _judge_path(temp_dir, f'{class_name}.java')],
                 '', compile_timeout, temp_dir,
+                image=images['java'],
                 mem_mb=COMPILE_LIMITS['mem_mb'],
                 fsize_mb=COMPILE_LIMITS['fsize_mb'],
                 nproc=COMPILE_LIMITS['nproc'],
-                env={'PATH': '/usr/bin:/bin'},
+                writable=True,
             )
             if res.error:
                 mark_compile_error(res.error)
@@ -909,20 +1261,30 @@ def run_code(code, language, test_cases, timeout=5, compile_timeout=15):
                 mark_compile_error(msg)
                 return results
 
-            for tc in test_cases:
-                run_test(
-                    ['java',
-                     '-Djava.io.tmpdir=' + temp_dir,   # JVM пишет только сюда
-                     '-XX:+UseSerialGC',               # меньше потоков
-                     '-Xshare:auto',
-                     '-cp', temp_dir, class_name],
-                    tc, temp_dir, JAVA_LIMITS,
-                )
+            in_docker = getattr(settings, 'JUDGE_USE_DOCKER', True)
+            classpath = '/box' if in_docker else temp_dir
+            tmpdir = '/tmp' if in_docker else temp_dir
+            java_limits = dict(limits, mem_mb=max(limits['mem_mb'], 256))
+            heap_mb = max(32, java_limits['mem_mb'] // 2)
+
+            java_cmd = [
+                'java',
+                '-Djava.io.tmpdir=' + tmpdir,
+                f'-Xmx{heap_mb}m',
+                '-XX:+UseSerialGC',
+                '-Xshare:auto',
+                '-cp', classpath, class_name,
+            ]
+            for index, tc in enumerate(test_cases):
+                if not run_test(java_cmd, tc, temp_dir, java_limits, images['java']):
+                    mark_skipped(index + 1)
+                    break
 
     else:
         raise ValueError(f'Unsupported language: {language}')
 
     return results
+
 
 def contests(request):
     return HttpResponse('<h2>WillBeRedacted</h2>')
@@ -941,6 +1303,8 @@ def profile(request, username=None):
         profile_user = get_object_or_404(User, username=username)
     else:
         profile_user = request.user
+
+    one_year_ago = timezone.now() - timedelta(days=365)
 
     # Get user's submissions
     user_submissions = Submission.objects.filter(user=profile_user).order_by('-submitted_at')
@@ -978,6 +1342,45 @@ def profile(request, username=None):
     if total_submissions >= 100:
         achievements.append({'icon': '💪', 'name': '100 Submissions'})
 
+    submissions_by_day = (
+        Submission.objects.filter(
+            user=profile_user,
+            submitted_at__gte=one_year_ago
+        )
+        .annotate(date=TruncDate('submitted_at'))
+        .values('date')
+        .annotate(count=Count('id'))
+    )
+
+    counts_dict = {item['date']: item['count'] for item in submissions_by_day}
+
+    today = timezone.now().date()
+    start_date = today - timedelta(days=364)
+
+    heatmap_data = []
+    for i in range(365):
+        current_date = start_date + timedelta(days=i)
+        count = counts_dict.get(current_date, 0)
+
+        if count == 0:
+            level = 0
+        elif count <= 2:
+            level = 1
+        elif count <= 5:
+            level = 2
+        elif count <= 10:
+            level = 3
+        else:
+            level = 4
+
+        heatmap_data.append({
+            'date': current_date,
+            'count': count,
+            'level': level
+        })
+
+    profile_user.email = profile_user.email[0] + profile_user.email[1] + profile_user.email[2] + "*****************"
+
     context = {
         'profile_user': profile_user,
         'total_submissions': total_submissions,
@@ -987,8 +1390,8 @@ def profile(request, username=None):
         'recent_submissions': recent_submissions,
         'created_problems': created_problems,
         'achievements': achievements,
+        'heatmap_data': heatmap_data
     }
-
 
     return render(request, 'main/profile.html', context)
 
@@ -1036,6 +1439,240 @@ def submissions(request):
         'submissions': submissions_list,
         'show_all': show_all
     })
+
+# --- УПРАВЛЕНИЕ КЛАССАМИ ---
+
+@login_required
+def my_organizations(request):
+    # Классы, где пользователь - учитель
+    owned_orgs = Organization.objects.filter(owner=request.user).annotate(members_count=Count('members'))
+    # Классы, где пользователь - ученик
+    joined_orgs = Organization.objects.filter(members__user=request.user).exclude(owner=request.user)
+
+    return render(request, 'main/organizations.html', {
+        'owned_orgs': owned_orgs,
+        'joined_orgs': joined_orgs
+    })
+
+
+@login_required
+def create_organization(request):
+    if request.method == 'POST':
+        name = request.POST.get('name', '').strip()
+        if name:
+            org = Organization.objects.create(name=name, owner=request.user)
+            # Создатель автоматически становится участником
+            OrganizationMember.objects.create(organization=org, user=request.user)
+            messages.success(request, f'Класс "{name}" успешно создан!')
+            return redirect('my_organizations')
+        else:
+            messages.error(request, 'Название класса не может быть пустым.')
+
+    return render(request, 'main/create_organization.html')
+
+
+@login_required
+def join_organization(request):
+    if request.method == 'POST':
+        code = request.POST.get('invite_code', '').strip().upper()
+        try:
+            org = Organization.objects.get(invite_code=code)
+
+            # Проверяем, не состоит ли уже
+            if OrganizationMember.objects.filter(organization=org, user=request.user).exists():
+                messages.info(request, f'Вы уже состоите в классе "{org.name}".')
+            else:
+                OrganizationMember.objects.create(organization=org, user=request.user)
+                messages.success(request, f'Вы успешно вступили в класс "{org.name}"!')
+
+            return redirect('my_organizations')
+        except Organization.DoesNotExist:
+            messages.error(request, 'Класс с таким кодом не найден. Проверьте код.')
+
+    return render(request, 'main/join_organization.html')
+
+
+@login_required
+def org_dashboard(request, org_id):
+    org = get_object_or_404(Organization, id=org_id)
+
+    # Доступ только для владельца (учителя)
+    if org.owner != request.user:
+        messages.error(request, 'У вас нет прав для управления этим классом.')
+        return redirect('my_organizations')
+
+    # Собираем статистику по ученикам
+    members = OrganizationMember.objects.filter(organization=org).select_related('user')
+    students_data = []
+    for member in members:
+        # Считаем посылки только по задачам этого класса
+        subs = Submission.objects.filter(user=member.user, problem__organization=org)
+        solved = subs.filter(verdict='accepted').values('problem').distinct().count()
+
+        students_data.append({
+            'user': member.user,
+            'total_subs': subs.count(),
+            'solved': solved
+        })
+
+    return render(request, 'main/org_dashboard.html', {'org': org, 'students_data': students_data})
+
+
+def vacancy_list(request):
+    vacancies = Vacancy.objects.filter(is_active=True).order_by('-created_at')
+    return render(request, 'main/vacancy_list.html', {'vacancies': vacancies})
+
+
+@login_required
+def vacancy_detail(request, vacancy_id):
+    vacancy = get_object_or_404(Vacancy, id=vacancy_id)
+    # Ищем заявку пользователя, если она есть
+    application = JobApplication.objects.filter(vacancy=vacancy, applicant=request.user).first()
+
+    can_apply = False
+    test_completed = False
+
+    if application:
+        if application.test_started_at:
+            # Проверяем, не истекло ли время
+            deadline = application.test_started_at + timedelta(hours=vacancy.time_limit_hours)
+            if timezone.now() < deadline:
+                # Проверяем, решил ли он ВСЕ задачи из вакансии (и решил ли их после старта теста)
+                required_problems = vacancy.problems.all()
+                if required_problems.exists():
+                    solved_count = Submission.objects.filter(
+                        user=request.user,
+                        problem__in=required_problems,
+                        verdict='accepted',
+                        submitted_at__gte=application.test_started_at  # Важно! Только после старта
+                    ).values('problem').distinct().count()
+
+                    if solved_count == required_problems.count():
+                        test_completed = True
+                        can_apply = True
+                else:
+                    # Если задач нет, можно откликаться сразу
+                    can_apply = True
+
+    context = {
+        'vacancy': vacancy,
+        'application': application,
+        'can_apply': can_apply,
+        'test_completed': test_completed
+    }
+    return render(request, 'main/vacancy_detail.html', context)
+
+
+@login_required
+def start_test(request, vacancy_id):
+    vacancy = get_object_or_404(Vacancy, id=vacancy_id)
+    application, created = JobApplication.objects.get_or_create(
+        vacancy=vacancy, applicant=request.user
+    )
+
+    if not application.test_started_at:
+        application.test_started_at = timezone.now()
+        application.save()
+        messages.info(request, f'Тест начат! У вас есть {vacancy.time_limit_hours} часов на решение задач.')
+
+    return redirect('vacancy_detail', vacancy_id=vacancy.id)
+
+
+@login_required
+@require_verified
+def my_vacancies(request):
+    company = Company.objects.filter(owner=request.user).first()
+    vacancies = Vacancy.objects.filter(company=company).order_by('-created_at') if company else []
+    return render(request, 'main/my_vacancies.html', {'vacancies': vacancies})
+
+
+# 2. Создание вакансии
+@login_required
+@require_verified
+def create_vacancy(request):
+    company = Company.objects.filter(owner=request.user).first()
+    if not company:
+        company = Company.objects.create(name=f"Компания {request.user.username}", owner=request.user)
+
+    if request.method == 'POST':
+        form = VacancyForm(request.POST)
+        if form.is_valid():
+            vacancy = form.save(commit=False)
+            vacancy.company = company
+            vacancy.save()
+            form.save_m2m()
+            messages.success(request, 'Вакансия успешно опубликована!')
+            return redirect('my_vacancies')
+    else:
+        form = VacancyForm()
+
+    return render(request, 'main/create_vacancy.html', {'form': form, 'title': 'Создать вакансию'})
+
+
+# 3. Редактирование вакансии
+@login_required
+@require_verified
+def edit_vacancy(request, vacancy_id):
+    vacancy = get_object_or_404(Vacancy, id=vacancy_id)
+
+    # Проверка безопасности: редактировать может только владелец
+    if vacancy.company.owner != request.user:
+        messages.error(request, 'У вас нет прав на редактирование этой вакансии.')
+        return redirect('my_vacancies')
+
+    if request.method == 'POST':
+        form = VacancyForm(request.POST, instance=vacancy)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Вакансия успешно обновлена!')
+            return redirect('my_vacancies')
+    else:
+        form = VacancyForm(instance=vacancy)
+
+    return render(request, 'main/create_vacancy.html', {'form': form, 'title': 'Редактировать вакансию'})
+
+@login_required
+def submit_resume(request, vacancy_id):
+    vacancy = get_object_or_404(Vacancy, id=vacancy_id)
+    application = get_object_or_404(JobApplication, vacancy=vacancy, applicant=request.user)
+
+    if request.method == 'POST':
+        application.resume_text = request.POST.get('resume_text')
+        if request.FILES.get('resume_file'):
+            application.resume_file = request.FILES.get('resume_file')
+
+        application.status = 'review'
+        application.save()
+
+        subject = f"🔥 Новый отклик на вакансию: {vacancy.title}"
+
+        to_email = vacancy.company.owner.email if vacancy.company.owner.email else "codesportsupport@gmail.com"
+        recipient_list = [to_email, "codesportsupport@gmail.com"]
+
+        html_content = render_to_string('main/emails/new_application.html', {
+            'application': application,
+            'vacancy': vacancy,
+            'applicant': request.user,
+            'site_url': request.build_absolute_uri('/')[:-1]
+        })
+
+        msg = EmailMultiAlternatives(subject, "Пожалуйста, просмотрите это письмо в HTML-совместимом клиенте.",
+                                     settings.DEFAULT_FROM_EMAIL, recipient_list)
+        msg.attach_alternative(html_content, "text/html")
+
+        if application.resume_file:
+            msg.attach_file(application.resume_file.path)
+
+        try:
+            msg.send()
+            messages.success(request, 'Ваше резюме успешно отправлено работодателю!')
+        except Exception as e:
+            messages.warning(request, 'Резюме сохранено, но не удалось отправить email-уведомление.')
+            print(f"Ошибка отправки email: {e}")
+
+        return redirect('vacancy_detail', vacancy_id=vacancy.id)
+
+    return render(request, 'main/submit_resume.html', {'vacancy': vacancy})
 
 @login_required
 def logout(request):
